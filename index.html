@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>生科風力競賽 - 官方戰情室</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #f0f2f5; margin: 0; padding: 1vh 2vw; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+        h1 { text-align: center; margin: 0 0 1.5vh 0; color: #2c3e50; font-size: 3vh; font-weight: bold; }
+        
+        .dashboard { display: flex; justify-content: space-between; gap: 1vw; margin-bottom: 1.5vh; flex: 0 0 auto; }
+        .card { background: white; padding: 1.5vh; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex: 1; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+        .card h2 { margin: 0 0 0.5vh 0; color: #7f8c8d; font-size: 2.2vh; }
+        .value { font-size: 5vh; font-weight: bold; line-height: 1.1; }
+        .unit { font-size: 1.8vh; color: #95a5a6; }
+        
+        .charts-container { display: flex; justify-content: space-between; gap: 1vw; flex: 1 1 auto; min-height: 0; }
+        .chart-box { background: white; padding: 1vh; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex: 1; display: flex; flex-direction: column; position: relative; }
+        .chart-title { text-align: center; font-weight: bold; color: #7f8c8d; font-size: 1.8vh; margin-bottom: 0.5vh; }
+        .canvas-wrapper { position: relative; flex: 1; min-height: 0; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        .control-panel { background: white; padding: 1vh; border-radius: 8px; box-shadow: 0 -2px 10px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: stretch; gap: 0.8vw; margin-top: 1.5vh; flex: 0 0 auto; height: 6vh; }
+        .control-panel > * { flex: 1; display: flex; justify-content: center; align-items: center; }
+        
+        button { font-size: 2.2vh; cursor: pointer; border: none; border-radius: 5px; color: white; font-weight: bold; transition: 0.2s; white-space: nowrap; height: 100%; width: 100%; }
+        button:disabled { background-color: #bdc3c7 !important; cursor: not-allowed; }
+        
+        #btnToggleConnect { background-color: #3498db; }
+        #btnToggleConnect.connected { background-color: #e74c3c; } 
+        #btnStart { background-color: #2ecc71; }
+        #btnReset { background-color: #f39c12; }
+        #btnExport { background-color: #9b59b6; }
+        
+        .input-group { background: #ecf0f1; border-radius: 5px; font-weight: bold; font-size: 2vh; color: #34495e; padding: 0 1vw; box-sizing: border-box; white-space: nowrap; }
+        input[type="number"] { font-size: 2vh; padding: 0.5vh; width: 60px; text-align: center; border: 1px solid #ccc; border-radius: 5px; margin-left: 0.5vw; }
+    </style>
+</head>
+<body>
+
+    <h1>🌪️新北市立中山國中生活科技競賽--風力發電評分平台</h1>
+
+    <div class="dashboard">
+        <div class="card">
+            <h2>倒數計時</h2>
+            <div class="value" id="timeDisplay" style="color:#e74c3c;">0.0</div>
+            <div class="unit">秒</div>
+        </div>
+        <div class="card">
+            <h2>即時電壓</h2>
+            <div class="value" id="voltageDisplay" style="color:#9b59b6;">0.00</div>
+            <div class="unit">伏特 (V)</div>
+        </div>
+        <div class="card">
+            <h2>即時功率</h2>
+            <div class="value" id="powerDisplay" style="color:#3498db;">0.0</div>
+            <div class="unit">毫瓦 (mW)</div>
+        </div>
+        <div class="card">
+            <h2>大會成績 (總能量)</h2>
+            <div class="value" id="energyDisplay" style="color:#2ecc71;">0</div>
+            <div class="unit">毫焦耳 (mJ)</div>
+        </div>
+    </div>
+
+    <div class="charts-container">
+        <div class="chart-box"><div class="chart-title">即時電壓變化 (V)</div><div class="canvas-wrapper"><canvas id="voltageChart"></canvas></div></div>
+        <div class="chart-box"><div class="chart-title">即時功率變化 (mW)</div><div class="canvas-wrapper"><canvas id="powerChart"></canvas></div></div>
+        <div class="chart-box"><div class="chart-title">大會成績累積 (mJ)</div><div class="canvas-wrapper"><canvas id="energyChart"></canvas></div></div>
+    </div>
+
+    <div class="control-panel">
+        <button id="btnToggleConnect">🔌 連線設備</button>
+        <div class="input-group">
+            ⏱️ 測量秒數: <input type="number" id="timeInput" value="15" min="5" max="120">
+        </div>
+        <button id="btnStart" disabled>▶️ 開始計時</button>
+        <button id="btnReset" disabled>🔄 數據歸零</button>
+        <button id="btnExport">📥 匯出成績 (CSV)</button>
+    </div>
+
+    <script>
+        let port;
+        let reader;
+        let outputStream;
+        let keepReading = false;
+        let isTiming = false;
+        let waitForEnergyReset = false; // 🌟 新增：等待 Arduino 歸零的確認鎖
+        let testDuration = 15.0; 
+        let timeLeft = 0;
+        let timerInterval;
+        let startTime = 0; 
+        
+        let matchLogs = []; 
+        let currentMatch = {};
+
+        const commonOptions = { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { type: 'linear', display: true, min: 0, max: 15, title: { display: true, text: '時間 (秒)', color: '#7f8c8d' }, ticks: { color: '#7f8c8d' } } } };
+        
+        const ctxVoltage = document.getElementById('voltageChart').getContext('2d');
+        const voltageChart = new Chart(ctxVoltage, { type: 'line', data: { datasets: [{ data: [], borderColor: '#9b59b6', backgroundColor: 'rgba(155, 89, 182, 0.2)', fill: true, tension: 0.1, pointRadius: 0 }] }, options: { ...commonOptions, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 5 } } } });
+
+        const ctxPower = document.getElementById('powerChart').getContext('2d');
+        const powerChart = new Chart(ctxPower, { type: 'line', data: { datasets: [{ data: [], borderColor: '#3498db', backgroundColor: 'rgba(52, 152, 219, 0.2)', fill: true, tension: 0.1, pointRadius: 0 }] }, options: { ...commonOptions, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 50 } } } });
+
+        const ctxEnergy = document.getElementById('energyChart').getContext('2d');
+        const energyChart = new Chart(ctxEnergy, { type: 'line', data: { datasets: [{ data: [], borderColor: '#2ecc71', backgroundColor: 'rgba(46, 204, 113, 0.2)', fill: true, tension: 0.1, pointRadius: 0 }] }, options: { ...commonOptions, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 1000 } } } });
+
+        async function sendCommand(cmd) {
+            if (outputStream) {
+                try {
+                    const writer = outputStream.getWriter();
+                    await writer.write(cmd + "\n");
+                    writer.releaseLock();
+                } catch (err) { console.error("發送指令失敗:", err); }
+            }
+        }
+
+        document.getElementById('btnToggleConnect').addEventListener('click', async () => {
+            if (port) {
+                keepReading = false;
+                if (reader) { await reader.cancel(); }
+                port = null; 
+                
+                let btn = document.getElementById('btnToggleConnect');
+                btn.innerText = "🔌 連線設備";
+                btn.classList.remove('connected');
+                document.getElementById('btnStart').disabled = true;
+                document.getElementById('btnReset').disabled = true;
+            } else {
+                try {
+                    port = await navigator.serial.requestPort();
+                    await port.open({ baudRate: 115200 });
+                    
+                    const textEncoder = new TextEncoderStream();
+                    textEncoder.readable.pipeTo(port.writable);
+                    outputStream = textEncoder.writable;
+
+                    keepReading = true;
+                    
+                    let btn = document.getElementById('btnToggleConnect');
+                    btn.innerText = "❌ 斷開連線";
+                    btn.classList.add('connected');
+                    document.getElementById('btnStart').disabled = false;
+                    document.getElementById('btnReset').disabled = false;
+                    
+                    readSerial();
+                } catch (err) { alert('連線失敗！請確認 Arduino 已接上。'); }
+            }
+        });
+
+        document.getElementById('btnStart').addEventListener('click', () => {
+            if (isTiming) return; 
+            if (timerInterval) clearInterval(timerInterval);
+
+            // 1. 視覺上先清空舊畫面，讓使用者感覺到「重置了」
+            voltageChart.data.datasets[0].data = [];
+            powerChart.data.datasets[0].data = [];
+            energyChart.data.datasets[0].data = [];
+            voltageChart.update();
+            powerChart.update();
+            energyChart.update();
+            document.getElementById('energyDisplay').innerText = "0";
+
+            testDuration = parseFloat(document.getElementById('timeInput').value) || 15.0; 
+            timeLeft = testDuration;
+            document.getElementById('timeDisplay').innerText = timeLeft.toFixed(1);
+            
+            voltageChart.options.scales.x.max = testDuration;
+            powerChart.options.scales.x.max = testDuration;
+            energyChart.options.scales.x.max = testDuration;
+
+            // 2. 🌟 啟動等待鎖定！不直接定下 startTime，等 Arduino 歸零後再定
+            isTiming = true;
+            waitForEnergyReset = true; 
+            sendCommand("START"); 
+            
+            currentMatch = {
+                date: new Date().toLocaleDateString('zh-TW'),
+                startObj: new Date(),
+                duration: testDuration
+            };
+            
+            document.getElementById('btnStart').disabled = true;
+            document.getElementById('btnStart').innerText = "⏳ 評分進行中...";
+
+            timerInterval = setInterval(() => {
+                timeLeft -= 0.1;
+                
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    isTiming = false;
+                    waitForEnergyReset = false; // 強制解鎖
+                    clearInterval(timerInterval);
+                    sendCommand("STOP"); 
+                    
+                    document.getElementById('btnStart').disabled = false;
+                    document.getElementById('btnStart').innerText = "▶️ 開始計時";
+                    document.getElementById('timeDisplay').innerText = "0.0";
+
+                    voltageChart.update();
+                    powerChart.update();
+                    energyChart.update();
+
+                    setTimeout(() => {
+                        let finalScore = document.getElementById('energyDisplay').innerText;
+                        
+                        currentMatch.endObj = new Date();
+                        currentMatch.score = finalScore;
+                        matchLogs.push({...currentMatch}); 
+
+                        alert("✅ 測驗結束！\n\n🏆 本次成績為： " + finalScore + " 毫焦耳 (mJ)\n(已自動暫存至系統，可隨時匯出CSV)");
+                    }, 200);
+                } else {
+                    document.getElementById('timeDisplay').innerText = timeLeft.toFixed(1);
+                    voltageChart.update();
+                    powerChart.update();
+                    energyChart.update();
+                }
+            }, 100);
+        });
+
+        document.getElementById('btnReset').addEventListener('click', () => {
+            sendCommand("RESET"); 
+            document.getElementById('voltageDisplay').innerText = "0.00";
+            document.getElementById('powerDisplay').innerText = "0.0";
+            document.getElementById('energyDisplay').innerText = "0";
+            document.getElementById('timeDisplay').innerText = document.getElementById('timeInput').value + ".0";
+            
+            voltageChart.data.datasets[0].data = []; voltageChart.update();
+            powerChart.data.datasets[0].data = []; powerChart.update();
+            energyChart.data.datasets[0].data = []; energyChart.update();
+            
+            if (isTiming) {
+                clearInterval(timerInterval);
+                isTiming = false;
+                waitForEnergyReset = false;
+                document.getElementById('btnStart').disabled = false;
+                document.getElementById('btnStart').innerText = "▶️ 開始計時";
+            }
+        });
+
+        document.getElementById('btnExport').addEventListener('click', () => {
+            if (matchLogs.length === 0) {
+                alert("目前沒有任何完整的測試紀錄！\n（請至少完成一次完整的倒數測量）");
+                return;
+            }
+
+            let csvContent = "\uFEFF"; 
+            csvContent += "測量序號,測量日期,開始時間,結束時間,設定秒數,最終總能量(mJ)\n";
+
+            matchLogs.forEach((log, index) => {
+                let startStr = log.startObj.toLocaleTimeString('zh-TW', { hour12: false });
+                let endStr = log.endObj.toLocaleTimeString('zh-TW', { hour12: false });
+                csvContent += `${index + 1},${log.date},${startStr},${endStr},${log.duration},${log.score}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const now = new Date();
+            const filename = `風力競賽成績_${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}.csv`;
+            
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        window.addEventListener('beforeunload', () => {
+            keepReading = false;
+            if(reader) reader.cancel();
+        });
+
+        async function readSerial() {
+            const textDecoder = new TextDecoderStream();
+            const readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
+            reader = textDecoder.readable.getReader();
+            let buffer = '';
+
+            try {
+                while (keepReading) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    
+                    buffer += value;
+                    let lines = buffer.split('\n');
+                    buffer = lines.pop(); 
+
+                    for (let line of lines) {
+                        try {
+                            let data = line.trim().split(',');
+                            if (data.length === 3) {
+                                let voltage = parseFloat(data[0]);
+                                let power = parseFloat(data[1]);
+                                let energy_mJ = parseFloat(data[2]) * 1000.0; 
+
+                                if (isNaN(voltage) || isNaN(power) || isNaN(energy_mJ)) continue;
+
+                                document.getElementById('voltageDisplay').innerText = voltage.toFixed(2);
+                                document.getElementById('powerDisplay').innerText = power.toFixed(1);
+
+                                if (isTiming) {
+                                    // 🌟 核心防護機制：濾除前一次的舊資料
+                                    if (waitForEnergyReset) {
+                                        if (energy_mJ <= 5.0) {
+                                            // Arduino 已經成功將總焦耳數歸零了！解開鎖定！
+                                            waitForEnergyReset = false;
+                                            startTime = performance.now(); // 從這一瞬間精準起算 0 秒
+                                            
+                                            // 再次徹底清空陣列，確保沒有任何舊垃圾殘留
+                                            voltageChart.data.datasets[0].data = [];
+                                            powerChart.data.datasets[0].data = [];
+                                            energyChart.data.datasets[0].data = [];
+                                        } else {
+                                            continue; // 如果能量還很大 (例如舊的 600mJ)，直接丟棄不畫！
+                                        }
+                                    }
+
+                                    document.getElementById('energyDisplay').innerText = Math.round(energy_mJ);
+
+                                    let elapsedTime = (performance.now() - startTime) / 1000.0;
+                                    if (elapsedTime > testDuration) elapsedTime = testDuration;
+
+                                    voltageChart.data.datasets[0].data.push({ x: elapsedTime, y: voltage });
+                                    powerChart.data.datasets[0].data.push({ x: elapsedTime, y: power });
+                                    energyChart.data.datasets[0].data.push({ x: elapsedTime, y: energy_mJ });
+                                }
+                            }
+                        } catch (err) {
+                            console.error("資料解析錯誤:", err);
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error("Serial 讀取中斷:", error);
+            } finally {
+                reader.releaseLock();
+            }
+        }
+    </script>
+</body>
+</html>
