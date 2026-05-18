@@ -2,341 +2,834 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <title>生科風力競賽 - 官方戰情室</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>線上光譜儀 (精確校準版)</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/regression/2.0.1/regression.min.js"></script>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: #f0f2f5; margin: 0; padding: 1vh 2vw; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
-        h1 { text-align: center; margin: 0 0 1.5vh 0; color: #2c3e50; font-size: 3vh; font-weight: bold; }
+        :root { --primary: #2980b9; --active: #f1c40f; --bg: #0a0a0a; --dark: #000; --panel-bg: #1a1a1a; --box-bg: #252525; --text: #ecf0f1; --border: #333; }
+        body { font-family: -apple-system, sans-serif; margin: 0; padding: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
         
-        .dashboard { display: flex; justify-content: space-between; gap: 1vw; margin-bottom: 1.5vh; flex: 0 0 auto; }
-        .card { background: white; padding: 1.5vh; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex: 1; text-align: center; display: flex; flex-direction: column; justify-content: center; }
-        .card h2 { margin: 0 0 0.5vh 0; color: #7f8c8d; font-size: 2.2vh; }
-        .value { font-size: 5vh; font-weight: bold; line-height: 1.1; }
-        .unit { font-size: 1.8vh; color: #95a5a6; }
+        .tabs { display: flex; background: var(--dark); color: white; font-weight: bold; height: 45px; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.5); flex-shrink: 0; }
+        .version-badge { background: #e67e22; color: white; font-size: 11px; padding: 2px 6px; border-radius: 4px; margin-left: 15px; align-self: center; white-space: nowrap; }
+        .tab { flex: 1; display: flex; align-items: center; justify-content: center; opacity: 0.4; cursor: pointer; transition: 0.2s; border-bottom: 3px solid transparent; font-size: 14px; }
+        .tab.active { opacity: 1; border-bottom-color: var(--active); color: var(--active); }
         
-        .charts-container { display: flex; justify-content: space-between; gap: 1vw; flex: 1 1 auto; min-height: 0; }
-        .chart-box { background: white; padding: 1vh; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex: 1; display: flex; flex-direction: column; position: relative; }
-        .chart-title { text-align: center; font-weight: bold; color: #7f8c8d; font-size: 1.8vh; margin-bottom: 0.5vh; }
-        .canvas-wrapper { position: relative; flex: 1; min-height: 0; }
-        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        #main-workspace { flex-grow: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+        .tab-view-container { flex-grow: 1; display: flex; flex-direction: column; min-height: 0; width: 100%; height: 100%; }
 
-        .control-panel { background: white; padding: 1vh; border-radius: 8px; box-shadow: 0 -2px 10px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: stretch; gap: 0.8vw; margin-top: 1.5vh; flex: 0 0 auto; height: 6vh; }
-        .control-panel > * { flex: 1; display: flex; justify-content: center; align-items: center; }
+        .top-section { display: grid; grid-template-columns: 350px 1fr; height: 38vh; min-height: 250px; background: var(--bg); border-bottom: 2px solid var(--border); box-sizing: border-box; flex-shrink: 0; }
+        @media (max-width: 900px) { .top-section { grid-template-columns: 1fr; height: auto; } }
+        .control-panel { padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; background: var(--panel-bg); border-right: 1px solid var(--border); }
+        .video-panel { background: #000; position: relative; display: flex; justify-content: center; align-items: center; overflow: hidden; height: 100%; }
+        video, #canvasVideo { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+        #canvasVideo { z-index: 10; touch-action: none; }
+        .bottom-section { flex-grow: 1; display: flex; flex-direction: column; padding: 15px; box-sizing: border-box; min-height: 0; }
         
-        button { font-size: 2.2vh; cursor: pointer; border: none; border-radius: 5px; color: white; font-weight: bold; transition: 0.2s; white-space: nowrap; height: 100%; width: 100%; }
-        button:disabled { background-color: #bdc3c7 !important; cursor: not-allowed; }
+        #view-tab2 { padding: 15px; gap: 15px; box-sizing: border-box; overflow: hidden; }
+        #view-tab2 .chart-card { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+
+        .chart-card { background: #000; border-radius: 6px; border: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; box-shadow: 0 4px 15px rgba(0,0,0,0.8); flex-grow: 1; min-height: 0; }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: bold; font-size: 14px; flex-wrap: wrap; gap: 5px; }
         
-        #btnToggleConnect { background-color: #3498db; }
-        #btnToggleConnect.connected { background-color: #e74c3c; } 
-        #btnStart { background-color: #2ecc71; }
-        #btnReset { background-color: #f39c12; }
-        #btnExport { background-color: #9b59b6; }
+        .spectrometer-ui-box { position: relative; width: 100%; display: flex; flex-direction: column; flex-shrink: 0; margin-bottom: 2px; }
+        .projection-wrapper { position: relative; width: 100%; height: 38px; background: transparent; overflow: hidden; border-radius: 2px; }
+        .proj-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+        .chart-container { flex-grow: 1; position: relative; width: 100%; height: 100%; min-height: 0; }
+
+        .action-btn { border: none; border-radius: 4px; background: var(--primary); color: white; font-weight: bold; font-size: 13px; padding: 8px 10px; cursor: pointer; transition: 0.1s; text-align: center; white-space: nowrap; }
+        .action-btn:active { transform: scale(0.96); }
+        .action-btn:disabled { background: #555 !important; color: #888; cursor: not-allowed; transform: none; }
+        .action-btn.success { background: #27ae60; color: #fff; }
+        .action-btn.warning { background: #f39c12; color: #111; }
+        .action-btn.purple { background: #8e44ad; }
+        .action-btn.gray { background: #444; color: #bdc3c7; }
         
-        .input-group { background: #ecf0f1; border-radius: 5px; font-weight: bold; font-size: 2vh; color: #34495e; padding: 0 1vw; box-sizing: border-box; white-space: nowrap; }
-        input[type="number"] { font-size: 2vh; padding: 0.5vh; width: 60px; text-align: center; border: 1px solid #ccc; border-radius: 5px; margin-left: 0.5vw; }
+        .slider-container-box { background: var(--box-bg); padding: 8px 10px; border-radius: 4px; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+        .slider-row { display: flex; align-items: center; gap: 8px; }
+        .slider-row .label-text { font-size: 12px; font-weight: bold; color: #bdc3c7; white-space: nowrap; width: 55px; }
+        .slider-row input[type="range"] { flex-grow: 1; cursor: pointer; margin: 0; accent-color: var(--active); }
+        .slider-row input[type="range"]:disabled { opacity: 0.3; cursor: not-allowed; }
+        .slider-row .val-text { font-size: 12px; font-family: monospace; font-weight: bold; color: var(--active); width: 35px; text-align: right; }
+        
+        .calib-status { font-family: monospace; font-size: 12px; font-weight: bold; text-align: center; background: rgba(211, 84, 0, 0.1); color: #e67e22; padding: 8px; border-radius: 4px; border: 1px solid rgba(211, 84, 0, 0.3); margin-top: auto; }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
 
-    <h1>🌪️新北市立中山國中生活科技競賽--風力發電評分平台</h1>
+<div class="tabs">
+    <div class="tab active" onclick="switchTab(1)" id="tab-1">1. 光纖幾何與波長校正</div>
+    <div class="tab" onclick="switchTab(2)" id="tab-2">2. 吸收光譜對照掃描</div>
+    <div class="version-badge">精確校準版 v27.0</div>
+</div>
 
-    <div class="dashboard">
-        <div class="card">
-            <h2>倒數計時</h2>
-            <div class="value" id="timeDisplay" style="color:#e74c3c;">0.0</div>
-            <div class="unit">秒</div>
+<video id="video-global" playsinline muted class="hidden"></video>
+<input type="file" id="file-tab1" accept="video/*,image/*" style="display:none;" onchange="handleFileUpload(event, 'TAB1')">
+<input type="file" id="file-ref" accept="video/*,image/*" style="display:none;" onchange="handleFileUpload(event, 'REF')">
+<input type="file" id="file-sam" accept="video/*,image/*" style="display:none;" onchange="handleFileUpload(event, 'SAM')">
+
+<div id="main-workspace">
+    <div id="view-tab1" class="tab-view-container">
+        <div class="top-section">
+            <div class="control-panel">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <button class="action-btn success btn-camera-toggle" id="btn-cam-tab1" onclick="toggleCam('TAB1')">啟動攝影機</button>
+                    <button class="action-btn purple" onclick="document.getElementById('file-tab1').click()">📂 匯入檔案</button>
+                </div>
+
+                <div class="slider-container-box">
+                    <div class="slider-row">
+                        <span class="label-text">寬度(W)</span>
+                        <input type="range" id="roi-xw" min="10" max="100" value="80" oninput="onROISliderChange()">
+                        <span class="val-text" id="txt-roi-xw">80%</span>
+                    </div>
+                    <div class="slider-row">
+                        <span class="label-text">厚度(H)</span>
+                        <input type="range" id="roi-h" min="2" max="120" value="16" oninput="onROISliderChange()">
+                        <span class="val-text" id="txt-roi-h">16px</span>
+                    </div>
+                </div>
+
+                <div class="slider-container-box" style="padding: 6px 10px;">
+                    <div style="font-size: 11px; font-weight: bold; color: #bdc3c7; margin-bottom: 2px;">取樣矩形旋轉角度 (逆時針)</div>
+                    <div style="display:flex; gap:10px; align-items: center;">
+                        <button class="action-btn gray" id="btn-rot-90" style="flex:1; padding:4px;" onclick="rotate90()">轉 +90°</button>
+                        <div style="display:flex; align-items:center; gap:5px;">
+                            <button class="action-btn warning" id="btn-rot-minus" style="padding: 4px 12px;" onclick="adjustAngle(-1)">-</button>
+                            <span id="txt-angle" style="font-family:monospace; font-size:14px; font-weight:bold; color: #fff; width: 40px; text-align:center;">0°</span>
+                            <button class="action-btn warning" id="btn-rot-plus" style="padding: 4px 12px;" onclick="adjustAngle(1)">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="slider-container-box" style="padding: 6px 10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                        <span style="font-size: 11px; font-weight: bold; color: #bdc3c7;">自動尋峰雷達 (Auto Peak)</span>
+                        <button class="action-btn gray" id="btn-toggle-peak" style="padding: 2px 8px; font-size: 11px;" onclick="toggleAutoPeak()">未開啟</button>
+                    </div>
+                    <div class="slider-row">
+                        <span class="label-text">尋峰閾值</span>
+                        <input type="range" id="peak-th" min="5" max="95" value="50" oninput="onPeakThChange()" disabled>
+                        <span class="val-text" id="txt-peak-th" style="color: #7f8c8d;">50%</span>
+                    </div>
+                </div>
+
+                <button class="action-btn" id="btn-calib-action" style="padding: 12px; font-size: 14px; margin-top: 2px;" onclick="startPeakCalibration()">📍 開始標定特徵波長</button>
+                <div id="calib-status-txt" class="calib-status">未校正狀態</div>
+            </div>
+            
+            <div class="video-panel">
+                <canvas id="canvasVideo"></canvas>
+            </div>
         </div>
-        <div class="card">
-            <h2>即時電壓</h2>
-            <div class="value" id="voltageDisplay" style="color:#9b59b6;">0.00</div>
-            <div class="unit">伏特 (V)</div>
-        </div>
-        <div class="card">
-            <h2>即時功率</h2>
-            <div class="value" id="powerDisplay" style="color:#3498db;">0.0</div>
-            <div class="unit">毫瓦 (mW)</div>
-        </div>
-        <div class="card">
-            <h2>大會成績 (總能量)</h2>
-            <div class="value" id="energyDisplay" style="color:#2ecc71;">0</div>
-            <div class="unit">毫焦耳 (mJ)</div>
+
+        <div class="bottom-section">
+            <div class="chart-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span style="color: var(--active); font-weight:bold; font-size:14px;">動態強度分佈圖 (Wavelength Spectrum)</span>
+                </div>
+                <div class="spectrometer-ui-box">
+                    <div class="projection-wrapper"><canvas id="canvasProjMain" class="proj-canvas"></canvas></div>
+                </div>
+                <div class="chart-container"><canvas id="chartMain"></canvas></div>
+            </div>
         </div>
     </div>
 
-    <div class="charts-container">
-        <div class="chart-box"><div class="chart-title">即時電壓變化 (V)</div><div class="canvas-wrapper"><canvas id="voltageChart"></canvas></div></div>
-        <div class="chart-box"><div class="chart-title">即時功率變化 (mW)</div><div class="canvas-wrapper"><canvas id="powerChart"></canvas></div></div>
-        <div class="chart-box"><div class="chart-title">大會成績累積 (mJ)</div><div class="canvas-wrapper"><canvas id="energyChart"></canvas></div></div>
-    </div>
-
-    <div class="control-panel">
-        <button id="btnToggleConnect">🔌 連線設備</button>
-        <div class="input-group">
-            ⏱️ 測量秒數: <input type="number" id="timeInput" value="15" min="5" max="120">
-        </div>
-        <button id="btnStart" disabled>▶️ 開始計時</button>
-        <button id="btnReset" disabled>🔄 數據歸零</button>
-        <button id="btnExport">📥 匯出成績 (CSV)</button>
-    </div>
-
-    <script>
-        let port;
-        let reader;
-        let outputStream;
-        let keepReading = false;
-        let isTiming = false;
-        let waitForEnergyReset = false; // 🌟 新增：等待 Arduino 歸零的確認鎖
-        let testDuration = 15.0; 
-        let timeLeft = 0;
-        let timerInterval;
-        let startTime = 0; 
+    <div id="view-tab2" class="tab-view-container hidden">
         
-        let matchLogs = []; 
-        let currentMatch = {};
+        <div class="chart-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="color: #3498db; font-size: 15px; font-weight:bold;">基準對照光源 (I₀)</span>
+                <div style="display:flex; gap:10px;">
+                    <button class="action-btn success btn-camera-toggle" id="btn-cam-ref" style="width:120px;" onclick="toggleCam('REF')">啟動攝影機</button>
+                    <button class="action-btn purple" style="width:100px;" onclick="document.getElementById('file-ref').click()">📂 匯入檔案</button>
+                    <button class="action-btn" id="btn-save-ref" style="width:180px; background:#2980b9;" onclick="saveReference()">✅ 儲存為基準光源</button>
+                </div>
+            </div>
+            <div class="spectrometer-ui-box">
+                <div class="projection-wrapper"><canvas id="canvasProjRef" class="proj-canvas"></canvas></div>
+            </div>
+            <div class="chart-container"><canvas id="chartRef"></canvas></div>
+        </div>
 
-        const commonOptions = { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { type: 'linear', display: true, min: 0, max: 15, title: { display: true, text: '時間 (秒)', color: '#7f8c8d' }, ticks: { color: '#7f8c8d' } } } };
+        <div class="chart-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="color: #e74c3c; font-size: 15px; font-weight:bold;">待測樣本掃描 (Sample)</span>
+                <div style="display:flex; flex-grow:1; justify-content:space-between;">
+                    <div style="display:flex; gap:10px; margin-left: auto;">
+                        <button class="action-btn success btn-camera-toggle" id="btn-cam-sam" style="width:120px;" onclick="toggleCam('SAM')">啟動攝影機</button>
+                        <button class="action-btn purple" style="width:100px;" onclick="document.getElementById('file-sam').click()">📂 匯入檔案</button>
+                        <button class="action-btn purple" id="btn-toggle-abs" style="width:180px;" onclick="toggleAbsorbanceMode()">切換：顯示吸光度 (A)</button>
+                    </div>
+                    <button class="action-btn" style="background:#2ecc71; color:#000; margin-left:15px; width:120px;" onclick="exportFinalCSV()">📥 匯出 CSV</button>
+                </div>
+            </div>
+            <div class="spectrometer-ui-box">
+                <div class="projection-wrapper"><canvas id="canvasProjSample" class="proj-canvas"></canvas></div>
+            </div>
+            <div class="chart-container"><canvas id="chartSample"></canvas></div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // 註冊 Chart.js 的 Annotation Plugin
+    Chart.register(window['chartjs-plugin-annotation']);
+
+    const video = document.getElementById('video-global');
+    const canvasV = document.getElementById('canvasVideo');
+    const ctxV = canvasV.getContext('2d');
+    
+    const canvasPMain = document.getElementById('canvasProjMain');
+    const canvasPRef = document.getElementById('canvasProjRef');
+    const canvasPSample = document.getElementById('canvasProjSample');
+
+    let loopId = null;
+    let isCameraGlobalActive = false;
+    let currentTab = 1;
+
+    let roiCXPer = 0.5; let roiCYPer = 0.5; let roiXWPer = 0.8; let roiH = 16; let roiAngle = 0; 
+    let isDragging = false; let dragMode = "NONE"; let dragStartPos = { x: 0, y: 0 };
+    let startRoiCX = 0.5; let startRoiCY = 0.5; let startRoiXW = 0.8;
+
+    let isCalibrating = false; let calibStep = 0; let calibPoints = []; let isCalibrated = false;
+    let wavelengthFormula = (r) => 400 + r * 300; 
+    let stepRatioCache = { blue: null, green: null, red: null };
+    let isLoupeActive = false; let loupePos = { x: 0, y: 0 }; 
+
+    // 自動尋峰參數
+    let isAutoPeakEnabled = false;
+    let peakThresholdRatio = 0.5;
+
+    let chartMain = null; let chartRef = null; let chartSample = null;
+    
+    let stateTab1 = 0; let stateRef = 0; let stateSam = 0;
+
+    let dataTab1 = { intensities: [], colors: [], img: null, offCanvas: document.createElement('canvas') };
+    let dataRef  = { intensities: [], colors: [], img: null, offCanvas: document.createElement('canvas') };
+    let dataSam  = { intensities: [], colors: [], img: null, offCanvas: document.createElement('canvas') };
+    
+    let isAbsorbanceMode = false;
+
+    // ==========================================
+    // 自動尋峰 UI 控制
+    // ==========================================
+    function toggleAutoPeak() {
+        isAutoPeakEnabled = !isAutoPeakEnabled;
+        const btn = document.getElementById('btn-toggle-peak');
+        const slider = document.getElementById('peak-th');
+        const txt = document.getElementById('txt-peak-th');
+        if(isAutoPeakEnabled) {
+            btn.innerText = "雷達已啟動"; btn.className = "action-btn warning";
+            slider.disabled = false; txt.style.color = "var(--active)";
+        } else {
+            btn.innerText = "未開啟"; btn.className = "action-btn gray";
+            slider.disabled = true; txt.style.color = "#7f8c8d";
+        }
+        processFrame();
+    }
+
+    function onPeakThChange() {
+        peakThresholdRatio = parseInt(document.getElementById('peak-th').value) / 100;
+        document.getElementById('txt-peak-th').innerText = (peakThresholdRatio * 100).toFixed(0) + "%";
+        processFrame();
+    }
+
+    // ==========================================
+    // 1. 三態快門狀態機與影像擷取核心
+    // ==========================================
+    function startGlobalCamera() {
+        if (isCameraGlobalActive) return;
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 3840 }, height: { ideal: 2160 } } })
+        .then(stream => {
+            video.srcObject = stream; video.play(); isCameraGlobalActive = true;
+            video.onloadedmetadata = () => { canvasV.width = video.videoWidth; canvasV.height = video.videoHeight; startRenderLoop(); };
+        }).catch(err => alert("相機啟動失敗: " + err));
+    }
+
+    function checkAndStopGlobalCamera() {
+        if (stateTab1 !== 1 && stateRef !== 1 && stateSam !== 1) {
+            if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+            video.srcObject = null; isCameraGlobalActive = false;
+        }
+    }
+
+    function updateCamBtnUI(btnId, state) {
+        const btn = document.getElementById(btnId);
+        if(state === 1) { 
+            btn.innerText = "📸 拍照定格"; btn.className = "action-btn warning btn-camera-toggle"; 
+        } else { 
+            btn.innerText = "啟動攝影機"; btn.className = "action-btn success btn-camera-toggle"; 
+        }
+    }
+
+    function toggleCam(zone) {
+        if(zone === 'TAB1') {
+            if(stateTab1 === 1) { stateTab1 = 0; freezeZone('TAB1'); } 
+            else { startGlobalCamera(); stateTab1 = 1; dataTab1.img = null; } 
+            updateCamBtnUI('btn-cam-tab1', stateTab1);
+        } else if(zone === 'REF') {
+            if(stateRef === 1) { stateRef = 0; freezeZone('REF'); }
+            else { startGlobalCamera(); stateRef = 1; dataRef.img = null; }
+            updateCamBtnUI('btn-cam-ref', stateRef);
+        } else if(zone === 'SAM') {
+            if(stateSam === 1) { stateSam = 0; freezeZone('SAM'); }
+            else { startGlobalCamera(); stateSam = 1; dataSam.img = null; }
+            updateCamBtnUI('btn-cam-sam', stateSam);
+        }
+        checkAndStopGlobalCamera(); processFrame(); 
+    }
+
+    function freezeZone(zone) {
+        if (!canvasV.width) return;
+        let snapCanvas = document.createElement('canvas');
+        snapCanvas.width = canvasV.width; snapCanvas.height = canvasV.height;
+        snapCanvas.getContext('2d').drawImage(video, 0, 0, canvasV.width, canvasV.height);
         
-        const ctxVoltage = document.getElementById('voltageChart').getContext('2d');
-        const voltageChart = new Chart(ctxVoltage, { type: 'line', data: { datasets: [{ data: [], borderColor: '#9b59b6', backgroundColor: 'rgba(155, 89, 182, 0.2)', fill: true, tension: 0.1, pointRadius: 0 }] }, options: { ...commonOptions, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 5 } } } });
+        if(zone === 'TAB1') dataTab1.img = snapCanvas;
+        else if(zone === 'REF') dataRef.img = snapCanvas;
+        else if(zone === 'SAM') dataSam.img = snapCanvas;
+        processFrame();
+    }
 
-        const ctxPower = document.getElementById('powerChart').getContext('2d');
-        const powerChart = new Chart(ctxPower, { type: 'line', data: { datasets: [{ data: [], borderColor: '#3498db', backgroundColor: 'rgba(52, 152, 219, 0.2)', fill: true, tension: 0.1, pointRadius: 0 }] }, options: { ...commonOptions, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 50 } } } });
+    function handleFileUpload(event, zone) {
+        const file = event.target.files[0]; if (!file) return;
+        const url = URL.createObjectURL(file);
+        let img = new Image();
+        img.onload = () => {
+            canvasV.width = img.width; canvasV.height = img.height; 
+            if(zone === 'TAB1') { stateTab1 = 0; dataTab1.img = img; updateCamBtnUI('btn-cam-tab1', stateTab1); }
+            else if(zone === 'REF') { stateRef = 0; dataRef.img = img; updateCamBtnUI('btn-cam-ref', stateRef); }
+            else if(zone === 'SAM') { stateSam = 0; dataSam.img = img; updateCamBtnUI('btn-cam-sam', stateSam); }
+            checkAndStopGlobalCamera(); processFrame();
+        };
+        img.src = url;
+    }
 
-        const ctxEnergy = document.getElementById('energyChart').getContext('2d');
-        const energyChart = new Chart(ctxEnergy, { type: 'line', data: { datasets: [{ data: [], borderColor: '#2ecc71', backgroundColor: 'rgba(46, 204, 113, 0.2)', fill: true, tension: 0.1, pointRadius: 0 }] }, options: { ...commonOptions, scales: { ...commonOptions.scales, y: { suggestedMin: 0, suggestedMax: 1000 } } } });
+    function extractSpectrumData(sourceObj, targetOffCanvas) {
+        if (!canvasV.width) return null;
+        let rw = Math.max(1, roiXWPer * canvasV.width); let rh = Math.max(1, roiH);
+        let cx = roiCXPer * canvasV.width; let cy = roiCYPer * canvasV.height;
+        let angleRad = -roiAngle * Math.PI / 180;
 
-        async function sendCommand(cmd) {
-            if (outputStream) {
-                try {
-                    const writer = outputStream.getWriter();
-                    await writer.write(cmd + "\n");
-                    writer.releaseLock();
-                } catch (err) { console.error("發送指令失敗:", err); }
+        targetOffCanvas.width = rw; targetOffCanvas.height = rh;
+        let oCtx = targetOffCanvas.getContext('2d', {willReadFrequently: true});
+        oCtx.translate(rw/2, rh/2); oCtx.rotate(-angleRad); oCtx.translate(-cx, -cy);
+        oCtx.drawImage(sourceObj, 0, 0, canvasV.width, canvasV.height);
+
+        const roiData = oCtx.getImageData(0, 0, rw, rh).data;
+        let wInt = Math.floor(rw); let intensities = new Array(wInt).fill(0); let colors = new Array(wInt);
+
+        for (let x = 0; x < wInt; x++) {
+            let sumI = 0, sumR = 0, sumG = 0, sumB = 0;
+            for (let y = 0; y < rh; y++) {
+                let idx = (y * wInt + x) * 4;
+                sumR += roiData[idx]; sumG += roiData[idx+1]; sumB += roiData[idx+2];
+                sumI += (0.299 * roiData[idx] + 0.587 * roiData[idx+1] + 0.114 * roiData[idx+2]);
+            }
+            intensities[x] = sumI / rh;
+            colors[x] = `rgb(${Math.round(sumR/rh)},${Math.round(sumG/rh)},${Math.round(sumB/rh)})`;
+        }
+        return { intensities, colors };
+    }
+
+    function startRenderLoop() {
+        if (loopId) cancelAnimationFrame(loopId);
+        function frame() {
+            if (isCameraGlobalActive && video.readyState >= video.HAVE_ENOUGH_DATA) processFrame();
+            loopId = requestAnimationFrame(frame);
+        }
+        frame();
+    }
+
+    function processFrame() {
+        if(!canvasV.width) return;
+
+        if(stateTab1 === 1 && isCameraGlobalActive) {
+            let ext = extractSpectrumData(video, dataTab1.offCanvas);
+            if(ext) { dataTab1.intensities = ext.intensities; dataTab1.colors = ext.colors; }
+        } else if(stateTab1 === 0 && dataTab1.img) {
+            let ext = extractSpectrumData(dataTab1.img, dataTab1.offCanvas);
+            if(ext) { dataTab1.intensities = ext.intensities; dataTab1.colors = ext.colors; }
+        } else if(stateTab1 === 0 && !dataTab1.img) { dataTab1.intensities = []; dataTab1.colors = []; }
+        
+        if(stateRef === 1 && isCameraGlobalActive) {
+            let ext = extractSpectrumData(video, dataRef.offCanvas);
+            if(ext) { dataRef.intensities = ext.intensities; dataRef.colors = ext.colors; }
+        } else if(stateRef === 0 && dataRef.img) {
+            let ext = extractSpectrumData(dataRef.img, dataRef.offCanvas);
+            if(ext) { dataRef.intensities = ext.intensities; dataRef.colors = ext.colors; }
+        } else if(stateRef === 0 && !dataRef.img) { dataRef.intensities = []; dataRef.colors = []; }
+
+        if(stateSam === 1 && isCameraGlobalActive) {
+            let ext = extractSpectrumData(video, dataSam.offCanvas);
+            if(ext) { dataSam.intensities = ext.intensities; dataSam.colors = ext.colors; }
+        } else if(stateSam === 0 && dataSam.img) {
+            let ext = extractSpectrumData(dataSam.img, dataSam.offCanvas);
+            if(ext) { dataSam.intensities = ext.intensities; dataSam.colors = ext.colors; }
+        } else if(stateSam === 0 && !dataSam.img) { dataSam.intensities = []; dataSam.colors = []; }
+
+        if (currentTab === 1) {
+            ctxV.clearRect(0, 0, canvasV.width, canvasV.height);
+            if(stateTab1 === 1) ctxV.drawImage(video, 0, 0, canvasV.width, canvasV.height);
+            else if(stateTab1 === 0 && dataTab1.img) ctxV.drawImage(dataTab1.img, 0, 0, canvasV.width, canvasV.height);
+
+            if(stateTab1 === 1 || dataTab1.img) {
+                let rw = Math.max(1, roiXWPer * canvasV.width); let rh = Math.max(1, roiH);
+                let cx = roiCXPer * canvasV.width; let cy = roiCYPer * canvasV.height;
+                let angleRad = -roiAngle * Math.PI / 180;
+                ctxV.save(); ctxV.translate(cx, cy); ctxV.rotate(angleRad);
+                ctxV.strokeStyle = isCalibrating ? '#e74c3c' : '#1abc9c';
+                ctxV.lineWidth = Math.max(2, canvasV.width / 500);
+                ctxV.strokeRect(-rw/2, -rh/2, rw, rh);
+                if(!isCalibrating) { ctxV.fillStyle = 'rgba(26, 188, 156, 0.6)'; ctxV.fillRect(rw/2 - 6, -rh/2, 6, rh); }
+                ctxV.restore();
+            }
+
+            if(dataTab1.intensities.length > 0) {
+                renderRealImageProjection(canvasPMain, chartMain, dataTab1.offCanvas, dataTab1.colors);
+                updateChartData(chartMain, dataTab1.intensities);
+            } else {
+                canvasPMain.getContext('2d').clearRect(0, 0, canvasPMain.width, canvasPMain.height);
+                if(chartMain) { chartMain.data.datasets[0].data = []; updateChartData(chartMain, []); }
+            }
+        } 
+        else if (currentTab === 2) {
+            if(dataRef.intensities.length > 0) {
+                renderRealImageProjection(canvasPRef, chartRef, dataRef.offCanvas, dataRef.colors);
+                updateChartData(chartRef, dataRef.intensities);
+            } else {
+                canvasPRef.getContext('2d').clearRect(0, 0, canvasPRef.width, canvasPRef.height);
+                if(chartRef) { chartRef.data.datasets[0].data = []; updateChartData(chartRef, []); }
+            }
+
+            if(dataSam.intensities.length > 0) {
+                renderRealImageProjection(canvasPSample, chartSample, dataSam.offCanvas, dataSam.colors);
+                updateChartData(chartSample, dataSam.intensities, isAbsorbanceMode ? dataRef.intensities : null);
+            } else {
+                canvasPSample.getContext('2d').clearRect(0, 0, canvasPSample.width, canvasPSample.height);
+                if(chartSample) { chartSample.data.datasets[0].data = []; updateChartData(chartSample, []); }
             }
         }
+    }
 
-        document.getElementById('btnToggleConnect').addEventListener('click', async () => {
-            if (port) {
-                keepReading = false;
-                if (reader) { await reader.cancel(); }
-                port = null; 
-                
-                let btn = document.getElementById('btnToggleConnect');
-                btn.innerText = "🔌 連線設備";
-                btn.classList.remove('connected');
-                document.getElementById('btnStart').disabled = true;
-                document.getElementById('btnReset').disabled = true;
-            } else {
-                try {
-                    port = await navigator.serial.requestPort();
-                    await port.open({ baudRate: 115200 });
-                    
-                    const textEncoder = new TextEncoderStream();
-                    textEncoder.readable.pipeTo(port.writable);
-                    outputStream = textEncoder.writable;
+    function switchTab(step) {
+        currentTab = step;
+        document.getElementById('tab-1').className = step === 1 ? 'tab active' : 'tab';
+        document.getElementById('tab-2').className = step === 2 ? 'tab active' : 'tab';
+        document.getElementById('view-tab1').className = step === 1 ? 'tab-view-container' : 'tab-view-container hidden';
+        document.getElementById('view-tab2').className = step === 2 ? 'tab-view-container' : 'tab-view-container hidden';
 
-                    keepReading = true;
-                    
-                    let btn = document.getElementById('btnToggleConnect');
-                    btn.innerText = "❌ 斷開連線";
-                    btn.classList.add('connected');
-                    document.getElementById('btnStart').disabled = false;
-                    document.getElementById('btnReset').disabled = false;
-                    
-                    readSerial();
-                } catch (err) { alert('連線失敗！請確認 Arduino 已接上。'); }
+        if (step === 1) lockROIControls(isCalibrating); 
+        else if (step === 2) lockROIControls(true); 
+        
+        forceReinitChart(); setTimeout(() => { processFrame(); }, 50);
+    }
+
+    function lockROIControls(locked) {
+        document.getElementById('roi-xw').disabled = locked; document.getElementById('roi-h').disabled = locked;
+        document.getElementById('btn-rot-90').disabled = locked; document.getElementById('btn-rot-minus').disabled = locked;
+        document.getElementById('btn-rot-plus').disabled = locked;
+    }
+
+    function rotate90() { roiAngle = (roiAngle + 90) % 360; updateAngleUI(); }
+    function adjustAngle(delta) { roiAngle += delta; if(roiAngle >= 360) roiAngle -= 360; if(roiAngle < 0) roiAngle += 360; updateAngleUI(); }
+    function updateAngleUI() { document.getElementById('txt-angle').innerText = roiAngle + "°"; processFrame(); }
+    function onROISliderChange() {
+        roiXWPer = parseFloat(document.getElementById('roi-xw').value) / 100;
+        roiH = parseInt(document.getElementById('roi-h').value);
+        document.getElementById('txt-roi-xw').innerText = (roiXWPer*100).toFixed(0) + "%";
+        document.getElementById('txt-roi-h').innerText = roiH + "px";
+        processFrame();
+    }
+
+    canvasV.addEventListener('pointerdown', (e) => {
+        if (!canvasV.width || isCalibrating || currentTab !== 1 || (!dataTab1.img && stateTab1 === 0)) return; 
+        canvasV.setPointerCapture(e.pointerId);
+        const rect = canvasV.getBoundingClientRect();
+        const mouseX = (e.clientX - rect.left) * (canvasV.width / rect.width);
+        const mouseY = (e.clientY - rect.top) * (canvasV.height / rect.height);
+        
+        let cx = roiCXPer * canvasV.width; let cy = roiCYPer * canvasV.height;
+        let rw = roiXWPer * canvasV.width; let angleRad = -roiAngle * Math.PI / 180; 
+        
+        let dx = mouseX - cx; let dy = mouseY - cy;
+        let localX = dx * Math.cos(-angleRad) - dy * Math.sin(-angleRad);
+        let localY = dx * Math.sin(-angleRad) + dy * Math.cos(-angleRad);
+
+        if (Math.abs(localX - rw/2) < 25 && Math.abs(localY) <= roiH/2 + 10) { dragMode = "RESIZE_WIDTH"; } 
+        else if (Math.abs(localX) <= rw/2 && Math.abs(localY) <= roiH/2) { dragMode = "MOVE"; } 
+        else {
+            roiCXPer = Math.max(0, Math.min(1.0, mouseX / canvasV.width));
+            roiCYPer = Math.max(0, Math.min(1.0, mouseY / canvasV.height));
+            dragMode = "MOVE";
+        }
+        isDragging = true; dragStartPos = { x: mouseX, y: mouseY, localX: localX }; 
+        startRoiCX = roiCXPer; startRoiCY = roiCYPer; startRoiXW = roiXWPer; processFrame();
+    });
+
+    canvasV.addEventListener('pointermove', (e) => {
+        if (!isDragging || !canvasV.width || isCalibrating || currentTab !== 1) return;
+        const rect = canvasV.getBoundingClientRect();
+        const mouseX = (e.clientX - rect.left) * (canvasV.width / rect.width);
+        const mouseY = (e.clientY - rect.top) * (canvasV.height / rect.height);
+        
+        if (dragMode === "MOVE") {
+            let deltaXPer = (mouseX - dragStartPos.x) / canvasV.width; let deltaYPer = (mouseY - dragStartPos.y) / canvasV.height;
+            roiCXPer = Math.max(0, Math.min(1.0, startRoiCX + deltaXPer)); roiCYPer = Math.max(0, Math.min(1.0, startRoiCY + deltaYPer));
+        } else if (dragMode === "RESIZE_WIDTH") {
+            let cx = startRoiCX * canvasV.width; let cy = startRoiCY * canvasV.height;
+            let angleRad = -roiAngle * Math.PI / 180;
+            let dx = mouseX - cx; let dy = mouseY - cy;
+            let localX = dx * Math.cos(-angleRad) - dy * Math.sin(-angleRad);
+            let deltaLocalX = localX - dragStartPos.localX;
+            roiXWPer = Math.max(0.05, Math.min(1.0, startRoiXW + (deltaLocalX * 2) / canvasV.width));
+            document.getElementById('roi-xw').value = roiXWPer * 100;
+            document.getElementById('txt-roi-xw').innerText = (roiXWPer*100).toFixed(0) + "%";
+        }
+        processFrame();
+    });
+    canvasV.addEventListener('pointerup', (e) => { canvasV.releasePointerCapture(e.pointerId); isDragging = false; dragMode = "NONE"; });
+
+    canvasPMain.addEventListener('pointerdown', (e) => {
+        if (!dataTab1.intensities.length || !isCalibrating || currentTab !== 1) return;
+        canvasPMain.setPointerCapture(e.pointerId); isLoupeActive = true; updateLoupeCoordinate(e);
+    });
+    canvasPMain.addEventListener('pointermove', (e) => { if (isLoupeActive) updateLoupeCoordinate(e); });
+    window.addEventListener('pointerup', () => {
+        if (isLoupeActive) { 
+            isLoupeActive = false; saveCalibPoint(); 
+            renderRealImageProjection(canvasPMain, chartMain, dataTab1.offCanvas, dataTab1.colors);
+        }
+    });
+
+    function updateLoupeCoordinate(e) {
+        const rect = canvasPMain.getBoundingClientRect();
+        loupePos.x = (e.clientX - rect.left) * (canvasPMain.width / rect.width); loupePos.y = canvasPMain.height / 2; 
+        renderRealImageProjection(canvasPMain, chartMain, dataTab1.offCanvas, dataTab1.colors);
+    }
+
+    function getAbsoluteCameraRatioFromPixel(pixelX, chartInstance) {
+        const xAxis = chartInstance.scales.x;
+        if (!isCalibrated) {
+            let subRatio = Math.max(0, Math.min(1.0, (pixelX - xAxis.left) / (xAxis.right - xAxis.left)));
+            return getAbsoluteCameraRatio(subRatio);
+        } else {
+            let clickedWl = xAxis.getValueForPixel(pixelX);
+            let bestAbsRatio = getAbsoluteCameraRatio(0); let minDiff = Infinity;
+            for (let i = 0; i <= 2000; i++) {
+                let absRatio = getAbsoluteCameraRatio(i / 2000); let wl = wavelengthFormula(absRatio); let diff = Math.abs(wl - clickedWl);
+                if (diff < minDiff) { minDiff = diff; bestAbsRatio = absRatio; }
             }
-        });
+            return bestAbsRatio;
+        }
+    }
 
-        document.getElementById('btnStart').addEventListener('click', () => {
-            if (isTiming) return; 
-            if (timerInterval) clearInterval(timerInterval);
+    function getAbsoluteCameraRatio(ratio) {
+        let angleRad = -roiAngle * Math.PI / 180; 
+        let cx = roiCXPer * canvasV.width; let cy = roiCYPer * canvasV.height; let rw = roiXWPer * canvasV.width;
+        let local_u = (ratio - 0.5) * rw; 
+        let pixelX = cx + local_u * Math.cos(angleRad); let pixelY = cy + local_u * Math.sin(angleRad);
+        return (pixelX * Math.cos(angleRad) + pixelY * Math.sin(angleRad)) / canvasV.width;
+    }
 
-            // 1. 視覺上先清空舊畫面，讓使用者感覺到「重置了」
-            voltageChart.data.datasets[0].data = [];
-            powerChart.data.datasets[0].data = [];
-            energyChart.data.datasets[0].data = [];
-            voltageChart.update();
-            powerChart.update();
-            energyChart.update();
-            document.getElementById('energyDisplay').innerText = "0";
+    function drawProjectionLoupe(ctx, targetCanvas, chartInstance, sourceCanvas, sourceColors) {
+        if (!chartInstance) return;
+        const RADIUS = 45; let lx = loupePos.x; let ly = targetCanvas.height / 2; 
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 6;
+        ctx.beginPath(); ctx.arc(lx, ly, RADIUS, 0, Math.PI * 2);
+        ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.clip();
 
-            testDuration = parseFloat(document.getElementById('timeInput').value) || 15.0; 
-            timeLeft = testDuration;
-            document.getElementById('timeDisplay').innerText = timeLeft.toFixed(1);
-            
-            voltageChart.options.scales.x.max = testDuration;
-            powerChart.options.scales.x.max = testDuration;
-            energyChart.options.scales.x.max = testDuration;
+        for (let i = -RADIUS; i <= RADIUS; i++) {
+            let pixelX = lx + i;
+            let absRatio = getAbsoluteCameraRatioFromPixel(pixelX, chartInstance);
+            let subRatio = (absRatio - getAbsoluteCameraRatio(0.0)) / (getAbsoluteCameraRatio(1.0) - getAbsoluteCameraRatio(0.0));
+            let srcX = Math.floor(subRatio * sourceCanvas.width);
+            if (srcX >= 0 && srcX < sourceCanvas.width) {
+                ctx.drawImage(sourceCanvas, srcX, 0, 1, sourceCanvas.height, pixelX, ly - RADIUS, 1, RADIUS * 2);
+            } else { ctx.fillStyle = '#000'; ctx.fillRect(pixelX, ly - RADIUS, 1, RADIUS * 2); }
+        }
+        ctx.beginPath(); ctx.moveTo(lx, ly - RADIUS); ctx.lineTo(lx, ly + RADIUS); ctx.moveTo(lx - RADIUS, ly); ctx.lineTo(lx + RADIUS, ly);
+        ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+    }
 
-            // 2. 🌟 啟動等待鎖定！不直接定下 startTime，等 Arduino 歸零後再定
-            isTiming = true;
-            waitForEnergyReset = true; 
-            sendCommand("START"); 
-            
-            currentMatch = {
-                date: new Date().toLocaleDateString('zh-TW'),
-                startObj: new Date(),
-                duration: testDuration
-            };
-            
-            document.getElementById('btnStart').disabled = true;
-            document.getElementById('btnStart').innerText = "⏳ 評分進行中...";
+    // 🌟 校準常數更新：使用標準發射光譜常數 435.8, 546.1, 611.6
+    function saveCalibPoint() {
+        if(!chartMain) return;
+        let absoluteCameraRatio = getAbsoluteCameraRatioFromPixel(loupePos.x, chartMain);
+        let targetWl = (calibStep === 1) ? 435.8 : (calibStep === 2) ? 546.1 : 611.6;
+        calibPoints.push([absoluteCameraRatio, targetWl]);
 
-            timerInterval = setInterval(() => {
-                timeLeft -= 0.1;
-                
-                if (timeLeft <= 0) {
-                    timeLeft = 0;
-                    isTiming = false;
-                    waitForEnergyReset = false; // 強制解鎖
-                    clearInterval(timerInterval);
-                    sendCommand("STOP"); 
-                    
-                    document.getElementById('btnStart').disabled = false;
-                    document.getElementById('btnStart').innerText = "▶️ 開始計時";
-                    document.getElementById('timeDisplay').innerText = "0.0";
+        if (calibStep === 1) stepRatioCache.blue = absoluteCameraRatio;
+        else if (calibStep === 2) stepRatioCache.green = absoluteCameraRatio;
+        else if (calibStep === 3) stepRatioCache.red = absoluteCameraRatio;
 
-                    voltageChart.update();
-                    powerChart.update();
-                    energyChart.update();
+        forceReinitChart();
 
-                    setTimeout(() => {
-                        let finalScore = document.getElementById('energyDisplay').innerText;
-                        
-                        currentMatch.endObj = new Date();
-                        currentMatch.score = finalScore;
-                        matchLogs.push({...currentMatch}); 
-
-                        alert("✅ 測驗結束！\n\n🏆 本次成績為： " + finalScore + " 毫焦耳 (mJ)\n(已自動暫存至系統，可隨時匯出CSV)");
-                    }, 200);
-                } else {
-                    document.getElementById('timeDisplay').innerText = timeLeft.toFixed(1);
-                    voltageChart.update();
-                    powerChart.update();
-                    energyChart.update();
-                }
-            }, 100);
-        });
-
-        document.getElementById('btnReset').addEventListener('click', () => {
-            sendCommand("RESET"); 
-            document.getElementById('voltageDisplay').innerText = "0.00";
-            document.getElementById('powerDisplay').innerText = "0.0";
-            document.getElementById('energyDisplay').innerText = "0";
-            document.getElementById('timeDisplay').innerText = document.getElementById('timeInput').value + ".0";
-            
-            voltageChart.data.datasets[0].data = []; voltageChart.update();
-            powerChart.data.datasets[0].data = []; powerChart.update();
-            energyChart.data.datasets[0].data = []; energyChart.update();
-            
-            if (isTiming) {
-                clearInterval(timerInterval);
-                isTiming = false;
-                waitForEnergyReset = false;
-                document.getElementById('btnStart').disabled = false;
-                document.getElementById('btnStart').innerText = "▶️ 開始計時";
-            }
-        });
-
-        document.getElementById('btnExport').addEventListener('click', () => {
-            if (matchLogs.length === 0) {
-                alert("目前沒有任何完整的測試紀錄！\n（請至少完成一次完整的倒數測量）");
-                return;
-            }
-
-            let csvContent = "\uFEFF"; 
-            csvContent += "測量序號,測量日期,開始時間,結束時間,設定秒數,最終總能量(mJ)\n";
-
-            matchLogs.forEach((log, index) => {
-                let startStr = log.startObj.toLocaleTimeString('zh-TW', { hour12: false });
-                let endStr = log.endObj.toLocaleTimeString('zh-TW', { hour12: false });
-                csvContent += `${index + 1},${log.date},${startStr},${endStr},${log.duration},${log.score}\n`;
-            });
-
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            const now = new Date();
-            const filename = `風力競賽成績_${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2,'0')}${now.getDate().toString().padStart(2,'0')}_${now.getHours().toString().padStart(2,'0')}${now.getMinutes().toString().padStart(2,'0')}.csv`;
-            
-            a.href = url;
-            a.download = filename;
-            a.click();
-            URL.revokeObjectURL(url);
-        });
-
-        window.addEventListener('beforeunload', () => {
-            keepReading = false;
-            if(reader) reader.cancel();
-        });
-
-        async function readSerial() {
-            const textDecoder = new TextDecoderStream();
-            const readableStreamClosed = port.readable.pipeTo(textDecoder.writable);
-            reader = textDecoder.readable.getReader();
-            let buffer = '';
-
+        if (calibStep < 3) {
+            calibStep++; document.getElementById('calib-status-txt').innerHTML = `<span style='color:#f1c40f;'>🎯 標定下一波峰...</span>`;
+            processFrame();
+        } else {
+            isCalibrating = false; lockROIControls(false);
             try {
-                while (keepReading) {
-                    const { value, done } = await reader.read();
-                    if (done) break;
-                    
-                    buffer += value;
-                    let lines = buffer.split('\n');
-                    buffer = lines.pop(); 
+                const res = regression.polynomial(calibPoints, { order: 2 });
+                wavelengthFormula = (r) => res.equation[0]*r*r + res.equation[1]*r + res.equation[2];
+                document.getElementById('calib-status-txt').innerHTML = `✅ 標定成功 (二階)<br><span style="color:#2ecc71;">R² = ${Math.min(1, res.r2||1).toFixed(5)}</span>`;
+            } catch(err) {
+                const res = regression.linear(calibPoints);
+                wavelengthFormula = (r) => res.equation[0]*r + res.equation[1];
+                document.getElementById('calib-status-txt').innerHTML = `✅ 標定成功 (線性)`;
+            }
+            isCalibrated = true; document.getElementById('btn-calib-action').innerText = "📍 重新標定"; 
+            forceReinitChart(); processFrame();
+        }
+    }
 
-                    for (let line of lines) {
-                        try {
-                            let data = line.trim().split(',');
-                            if (data.length === 3) {
-                                let voltage = parseFloat(data[0]);
-                                let power = parseFloat(data[1]);
-                                let energy_mJ = parseFloat(data[2]) * 1000.0; 
+    function startPeakCalibration() {
+        if(!dataTab1.intensities.length) { alert("請先啟動影像或匯入圖片！"); return; }
+        if (stateTab1 === 1) toggleCam('TAB1'); 
+        lockROIControls(true); calibStep = 1; calibPoints = []; isCalibrated = false; isCalibrating = true;
+        stepRatioCache = { blue: null, green: null, red: null }; wavelengthFormula = (r) => 400 + r * 300; 
+        // 更新顯示文字
+        document.getElementById('calib-status-txt').innerHTML = "<span style='color:#3498db;'>🎯 標定 435.8nm (藍)</span>";
+        forceReinitChart(); processFrame();
+    }
 
-                                if (isNaN(voltage) || isNaN(power) || isNaN(energy_mJ)) continue;
+    function renderRealImageProjection(targetCanvas, targetChart, sourceCanvas, sourceColors) {
+        const ctx = targetCanvas.getContext('2d');
+        if (!sourceCanvas || sourceCanvas.width === 0 || !targetChart) {
+            ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height); return;
+        }
+        
+        const xAxis = targetChart.scales.x;
+        const gridLeftPx = xAxis.left; const gridRightPx = xAxis.right; const gridWidthPx = gridRightPx - gridLeftPx;
 
-                                document.getElementById('voltageDisplay').innerText = voltage.toFixed(2);
-                                document.getElementById('powerDisplay').innerText = power.toFixed(1);
+        let containerWidth = targetCanvas.parentElement.clientWidth;
+        if (targetCanvas.width !== containerWidth) { targetCanvas.width = containerWidth; targetCanvas.height = 36; }
+        ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
 
-                                if (isTiming) {
-                                    // 🌟 核心防護機制：濾除前一次的舊資料
-                                    if (waitForEnergyReset) {
-                                        if (energy_mJ <= 5.0) {
-                                            // Arduino 已經成功將總焦耳數歸零了！解開鎖定！
-                                            waitForEnergyReset = false;
-                                            startTime = performance.now(); // 從這一瞬間精準起算 0 秒
-                                            
-                                            // 再次徹底清空陣列，確保沒有任何舊垃圾殘留
-                                            voltageChart.data.datasets[0].data = [];
-                                            powerChart.data.datasets[0].data = [];
-                                            energyChart.data.datasets[0].data = [];
-                                        } else {
-                                            continue; // 如果能量還很大 (例如舊的 600mJ)，直接丟棄不畫！
-                                        }
-                                    }
+        if (gridWidthPx > 0) {
+            ctx.fillStyle = '#000'; ctx.fillRect(gridLeftPx, 0, gridWidthPx, targetCanvas.height);
+            for (let srcX = 0; srcX < sourceCanvas.width - 1; srcX++) {
+                let ratio1 = srcX / (sourceCanvas.width - 1); let ratio2 = (srcX + 1) / (sourceCanvas.width - 1);
+                let x1, x2;
+                if (isCalibrated) {
+                    x1 = xAxis.getPixelForValue(wavelengthFormula(getAbsoluteCameraRatio(ratio1)));
+                    x2 = xAxis.getPixelForValue(wavelengthFormula(getAbsoluteCameraRatio(ratio2)));
+                } else { x1 = xAxis.getPixelForValue(ratio1 * 100); x2 = xAxis.getPixelForValue(ratio2 * 100); }
 
-                                    document.getElementById('energyDisplay').innerText = Math.round(energy_mJ);
+                let left = Math.min(x1, x2); let right = Math.max(x1, x2);
+                let w = right - left; if (w < 1) w = 1.5; 
+                if (right < gridLeftPx || left > gridRightPx) continue;
+                ctx.drawImage(sourceCanvas, srcX, 0, 1, sourceCanvas.height, left, 0, w, targetCanvas.height);
+            }
+            ctx.strokeStyle = '#444'; ctx.lineWidth = 1.5; ctx.strokeRect(gridLeftPx, 0, gridWidthPx, targetCanvas.height);
+        }
+        if (isLoupeActive && targetCanvas.id === 'canvasProjMain') drawProjectionLoupe(ctx, targetCanvas, targetChart, sourceCanvas, sourceColors);
+    }
 
-                                    let elapsedTime = (performance.now() - startTime) / 1000.0;
-                                    if (elapsedTime > testDuration) elapsedTime = testDuration;
+    function updateChartData(targetChart, intensities, referenceForAbsorbance = null) {
+        if (!targetChart) return;
+        if (intensities.length === 0) {
+            targetChart.data.datasets[0].data = [];
+            targetChart.options.plugins.annotation.annotations = {};
+            targetChart.update('none');
+            return;
+        }
 
-                                    voltageChart.data.datasets[0].data.push({ x: elapsedTime, y: voltage });
-                                    powerChart.data.datasets[0].data.push({ x: elapsedTime, y: power });
-                                    energyChart.data.datasets[0].data.push({ x: elapsedTime, y: energy_mJ });
-                                }
-                            }
-                        } catch (err) {
-                            console.error("資料解析錯誤:", err);
-                        }
+        let chartPointsCount = 200; let finalChartData = []; let srcLen = intensities.length;
+
+        let leftWl = wavelengthFormula(getAbsoluteCameraRatio(0.0));
+        let rightWl = wavelengthFormula(getAbsoluteCameraRatio(1.0));
+
+        if (isCalibrated) {
+            if (leftWl > rightWl) { targetChart.options.scales.x.min = rightWl; targetChart.options.scales.x.max = leftWl; targetChart.options.scales.x.reverse = true; } 
+            else { targetChart.options.scales.x.min = leftWl; targetChart.options.scales.x.max = rightWl; targetChart.options.scales.x.reverse = false; }
+        } else {
+            targetChart.options.scales.x.min = 0; targetChart.options.scales.x.max = 100; targetChart.options.scales.x.reverse = false;
+        }
+
+        for (let i = 0; i < chartPointsCount; i++) {
+            let ratio = i / (chartPointsCount - 1);
+            let srcIdx = Math.floor(ratio * (srcLen - 1)); srcIdx = Math.max(0, srcIdx);
+            let xValue = isCalibrated ? wavelengthFormula(getAbsoluteCameraRatio(ratio)) : ratio * 100;
+            let I = intensities[srcIdx] || 0;
+
+            if (referenceForAbsorbance && referenceForAbsorbance.length > 0) {
+                let I0 = referenceForAbsorbance[srcIdx] || 255;
+                if (I <= 0) I = 0.1; if (I0 <= 0) I0 = 255; if (I > I0) I = I0;
+                let A = -Math.log10(I / I0); finalChartData.push({ x: xValue, y: A });
+            } else { finalChartData.push({ x: xValue, y: I }); }
+        }
+        
+        targetChart.data.datasets[0].data = finalChartData; 
+
+        let annotations = {};
+        if (isAutoPeakEnabled && finalChartData.length > 0) {
+            let maxY = Math.max(...finalChartData.map(d => d.y));
+            let absThreshold = maxY * peakThresholdRatio; 
+            let window = 4; 
+
+            let peakCount = 0;
+            for (let i = window; i < finalChartData.length - window; i++) {
+                let current = finalChartData[i];
+                if (current.y < absThreshold) continue;
+
+                let isPeak = true;
+                for (let j = 1; j <= window; j++) {
+                    if (current.y <= finalChartData[i-j].y || current.y <= finalChartData[i+j].y) {
+                        isPeak = false; break;
                     }
                 }
-            } catch (error) {
-                console.error("Serial 讀取中斷:", error);
-            } finally {
-                reader.releaseLock();
+
+                if (isPeak) {
+                    annotations[`peak${peakCount}`] = {
+                        type: 'line', xMin: current.x, xMax: current.x,
+                        borderColor: 'rgba(241, 196, 15, 0.7)', borderWidth: 1.5, borderDash: [3, 3],
+                        label: {
+                            display: true, content: `${current.x.toFixed(1)}`, position: 'start',
+                            backgroundColor: 'rgba(0,0,0,0.8)', color: '#f1c40f',
+                            font: { size: 10, family: 'monospace' },
+                            yAdjust: (peakCount % 2 === 0) ? 0 : 18 
+                        }
+                    };
+                    peakCount++;
+                }
             }
         }
-    </script>
+        
+        if (!targetChart.options.plugins.annotation) targetChart.options.plugins.annotation = { annotations: {} };
+        targetChart.options.plugins.annotation.annotations = annotations;
+
+        targetChart.update('none'); 
+    }
+
+    // 🌟 更新定標虛線顯示常數
+    const linePlugin = {
+        id: 'calibLines',
+        afterDatasetsDraw: (chart) => {
+            const ctx = chart.ctx; const xAxis = chart.scales.x;
+            const top = chart.chartArea.top; const bottom = chart.chartArea.bottom;
+
+            let leftWl = wavelengthFormula(getAbsoluteCameraRatio(0.0)); let rightWl = wavelengthFormula(getAbsoluteCameraRatio(1.0));
+            let minWl = Math.min(leftWl, rightWl); let maxWl = Math.max(leftWl, rightWl);
+
+            const drawLine = (absoluteRatio, wl, color, name) => {
+                if (absoluteRatio === null) return;
+                let targetX;
+                if (isCalibrated) {
+                    let calcWl = wavelengthFormula(absoluteRatio);
+                    if (calcWl < minWl || calcWl > maxWl) return; 
+                    targetX = xAxis.getPixelForValue(calcWl);
+                } else {
+                    let r0 = getAbsoluteCameraRatio(0.0); let r1 = getAbsoluteCameraRatio(1.0);
+                    let subRatio = (absoluteRatio - r0) / (r1 - r0);
+                    if (subRatio < 0 || subRatio > 1.0) return; 
+                    targetX = xAxis.getPixelForValue(subRatio * 100);
+                }
+                ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+                ctx.beginPath(); ctx.moveTo(targetX, top); ctx.lineTo(targetX, bottom); ctx.stroke();
+                ctx.fillStyle = color; ctx.font = "10px sans-serif";
+                ctx.fillText(`${name} (${wl})`, targetX + 4, top + 12); ctx.restore();
+            };
+            // 修正為精確值
+            drawLine(stepRatioCache.blue, 435.8, '#3498db', '汞藍');
+            drawLine(stepRatioCache.green, 546.1, '#2ecc71', '汞綠');
+            drawLine(stepRatioCache.red, 611.6, '#e74c3c', '銪紅');
+        }
+    };
+
+    function createChartInstance(canvasId, lineColor, yLabelStr, yMaxVal) {
+        let leftWl = wavelengthFormula(getAbsoluteCameraRatio(0.0)); let rightWl = wavelengthFormula(getAbsoluteCameraRatio(1.0));
+        let isRev = isCalibrated && (leftWl > rightWl);
+        let xMin = isCalibrated ? Math.min(leftWl, rightWl) : 0; let xMax = isCalibrated ? Math.max(leftWl, rightWl) : 100;
+        let xLabel = isCalibrated ? '波長 Wavelength (nm)' : '相對比例 (0% - 100%)';
+
+        return new Chart(document.getElementById(canvasId).getContext('2d'), {
+            type: 'line',
+            data: { datasets: [{ data: [], borderColor: lineColor, borderWidth: 2, pointRadius: 0, fill: false, tension: 0.12 }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { 
+                    legend: { display: false },
+                    annotation: { annotations: {} } 
+                }, 
+                layout: { padding: { top: 5, left: 0, right: 10, bottom: 0 } },
+                scales: {
+                    x: { type: 'linear', reverse: isRev, min: xMin, max: xMax, bounds: 'ticks', title: { display: true, text: xLabel, color: '#fff' }, ticks: { color: '#aaa' }, grid: { color: 'rgba(255,255,255,0.1)' } },
+                    y: { type: 'linear', min: yLabelStr.includes('A =') ? 0 : undefined, max: yMaxVal, beginAtZero: true, title: { display: true, text: yLabelStr, color: '#fff' }, ticks: { color: '#aaa' }, grid: { color: 'rgba(255,255,255,0.1)' } }
+                },
+                animation: { duration: 0 }
+            },
+            plugins: [linePlugin] 
+        });
+    }
+
+    function initAllCharts() {
+        if (chartMain) chartMain.destroy(); if (chartRef) chartRef.destroy(); if (chartSample) chartSample.destroy();
+        chartMain = createChartInstance('chartMain', '#f1c40f', '相對強度 (Counts)', undefined);
+        chartRef = createChartInstance('chartRef', '#3498db', '基準強度 I₀ (Counts)', undefined);
+        let sampleColor = isAbsorbanceMode ? '#e74c3c' : '#1abc9c';
+        let sampleLabel = isAbsorbanceMode ? '吸光度 A = -log(I/I₀)' : '待測樣本強度 I (Counts)';
+        chartSample = createChartInstance('chartSample', sampleColor, sampleLabel, isAbsorbanceMode ? 2.0 : undefined);
+    }
+    function forceReinitChart() { initAllCharts(); }
+
+    function saveReference() {
+        if (dataRef.intensities.length === 0) { alert("請先啟動攝影機或匯入檔案，取得基準影像！"); return; }
+        if (stateRef === 1) toggleCam('REF'); 
+        alert("✅ 基準光源 I₀ 儲存成功！");
+    }
+
+    function toggleAbsorbanceMode() {
+        if (dataRef.intensities.length === 0) { alert("請先在上半部點擊『儲存為基準光源』！"); return; }
+        isAbsorbanceMode = !isAbsorbanceMode;
+        const btn = document.getElementById('btn-toggle-abs');
+        if (isAbsorbanceMode) { btn.innerText = "切換圖表：顯示透射強度 (I)"; btn.style.background = "#2ecc71"; } 
+        else { btn.innerText = "切換圖表：顯示吸光度 (A)"; btn.style.background = "#8e44ad"; }
+        forceReinitChart(); processFrame();
+    }
+
+    function exportFinalCSV() {
+        if (!dataRef.intensities.length && !dataSam.intensities.length && !dataTab1.intensities.length) { alert("目前無任何數據！"); return; }
+        
+        let srcLen = dataSam.intensities.length || dataRef.intensities.length || dataTab1.intensities.length;
+        if (!srcLen) return;
+
+        let csvContent = `data:text/csv;charset=utf-8,\uFEFF`;
+        csvContent += `Wavelength(nm),Calib_Fluorescent,Ref_I0,Sample_I,Absorbance_A\n`;
+
+        let chartPointsCount = 300; 
+        for (let i = 0; i < chartPointsCount; i++) {
+            let ratio = i / (chartPointsCount - 1);
+            let srcIdx = Math.floor(ratio * (srcLen - 1)); srcIdx = Math.max(0, srcIdx);
+            
+            let wl = isCalibrated ? wavelengthFormula(getAbsoluteCameraRatio(ratio)) : ratio * 100;
+            let I_cal = dataTab1.intensities[srcIdx] || 0;
+            let I0 = dataRef.intensities[srcIdx] || 0;
+            let I_s = dataSam.intensities[srcIdx] || 0;
+            
+            let A = 0;
+            if (I0 > 0 && I_s > 0) {
+                let tempI = I_s; let tempI0 = I0;
+                if (tempI > tempI0) tempI = tempI0;
+                A = -Math.log10(tempI / tempI0);
+            }
+            csvContent += `${wl.toFixed(2)},${I_cal.toFixed(2)},${I0.toFixed(2)},${I_s.toFixed(2)},${A.toFixed(4)}\n`;
+        }
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a"); link.setAttribute("href", encodedUri); link.setAttribute("download", `Spectrum_Final_Report.csv`);
+        document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    }
+
+    window.addEventListener('load', () => {
+        initAllCharts();
+        window.addEventListener('resize', () => { setTimeout(() => { processFrame(); }, 50); });
+    });
+</script>
 </body>
 </html>
